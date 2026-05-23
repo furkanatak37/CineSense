@@ -1,0 +1,152 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  firstName         String
+  lastName          String
+  passwordHash      String?
+  emailVerified     Boolean   @default(false)
+  verifyToken       String?
+  resetToken        String?
+  resetTokenExpiry  DateTime?
+  provider          String?
+  providerId        String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  refreshTokens     RefreshToken[]
+  watchlistItems    WatchlistItem[]
+  viewHistory       ViewHistory[]
+  ratings           Rating[]
+  reportedReviews   ReviewReport[]
+  watchParties      WatchPartyParticipant[]
+
+  @@index([email])
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Movie {
+  id               String   @id @default(uuid())
+  tmdbId           Int      @unique
+  title            String
+  originalTitle    String?
+  overview         String?  @db.NVarChar(Max)
+  posterPath       String?
+  backdropPath     String?
+  releaseDate      String?
+  runtime          Int?
+  voteAverage      Float?
+  voteCount        Int?
+  popularity       Float?
+  originalLanguage String?
+  genres           String?  // JSON string: ["Action","Drama"]
+  streamingInfo    String?  // JSON string
+
+  cachedAt      DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  watchlistItems WatchlistItem[]
+  viewHistory    ViewHistory[]
+  ratings        Rating[]
+}
+
+model WatchlistItem {
+  id        String   @id @default(uuid())
+  userId    String
+  movieId   String
+  status    String   @default("UNWATCHED") // "UNWATCHED" | "WATCHED"
+  addedAt   DateTime @default(now())
+  watchedAt DateTime?
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  movie Movie @relation(fields: [movieId], references: [id], onUpdate: NoAction)
+
+  @@unique([userId, movieId])
+  @@index([userId])
+}
+
+model ViewHistory {
+  id       String   @id @default(uuid())
+  userId   String
+  movieId  String
+  viewedAt DateTime @default(now())
+
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  movie Movie @relation(fields: [movieId], references: [id], onUpdate: NoAction)
+
+  @@index([userId])
+}
+
+model Rating {
+  id         String   @id @default(uuid())
+  userId     String
+  movieId    String
+  stars      Int
+  reviewText String?  @db.NVarChar(Max)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  movie   Movie          @relation(fields: [movieId], references: [id], onUpdate: NoAction)
+  reports ReviewReport[]
+
+  @@unique([userId, movieId])
+  @@index([movieId])
+}
+
+model ReviewReport {
+  id        String   @id @default(uuid())
+  ratingId  String
+  userId    String
+  reason    String
+  createdAt DateTime @default(now())
+
+  rating Rating @relation(fields: [ratingId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user   User   @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([userId, ratingId])
+}
+
+model WatchParty {
+  id          String   @id @default(uuid())
+  sessionCode String   @unique
+  status      String   @default("LOBBY") // "LOBBY" | "QUESTIONNAIRE" | "RESULTS" | "CLOSED"
+  results     String?  @db.NVarChar(Max) // JSON string
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  participants WatchPartyParticipant[]
+}
+
+model WatchPartyParticipant {
+  id          String  @id @default(uuid())
+  partyId     String
+  userId      String?
+  guestName   String?
+  isHost      Boolean @default(false)
+  isReady     Boolean @default(false)
+  moodProfile String? @db.NVarChar(Max) // JSON string
+
+  party WatchParty @relation(fields: [partyId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user  User?      @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([partyId])
+}
